@@ -107,6 +107,21 @@ func (a *App) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return a, cmd
 }
 
+// handlePaste routes a terminal paste to the focused text input; it is ignored
+// when no input has focus. Only tea.PasteMsg is forwarded: the textinput's own
+// ctrl+v reads the host clipboard, which over SSH is the server's.
+func (a *App) handlePaste(msg tea.PasteMsg) tea.Cmd {
+	switch {
+	case a.focus == FocusPopup && a.popup != nil:
+		updated, cmd := a.popup.Update(msg)
+		a.popup = &updated
+		return cmd
+	case a.focus == FocusFilter:
+		return a.updateActiveFilter(msg)
+	}
+	return nil
+}
+
 // adjacentTab returns the tab delta positions away from the active tab in
 // display order, wrapping around at both ends.
 func (a *App) adjacentTab(delta int) TabID {

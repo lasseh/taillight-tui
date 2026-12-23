@@ -119,6 +119,14 @@ func (p FilterPopup) Editing() bool {
 // don't apply (e.g. tab navigation while editing a text input) fall through
 // to the textinput so typing works normally.
 func (p FilterPopup) Update(msg tea.Msg) (FilterPopup, tea.Cmd) {
+	// The input is only focused while editing a text field and ignores
+	// messages otherwise.
+	if paste, ok := msg.(tea.PasteMsg); ok {
+		var cmd tea.Cmd
+		p.input, cmd = p.input.Update(paste)
+		return p, cmd
+	}
+
 	keyMsg, ok := msg.(tea.KeyPressMsg)
 	if !ok {
 		return p, nil

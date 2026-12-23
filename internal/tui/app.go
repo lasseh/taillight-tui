@@ -161,6 +161,10 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		return a.handleKey(msg)
 
+	case tea.PasteMsg:
+		cmd := a.handlePaste(msg)
+		return a, cmd
+
 	case SSETickMsg:
 		return a, tea.Batch(a.drainAllStreams(), a.sseTick())
 

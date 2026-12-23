@@ -230,6 +230,57 @@ func TestSearchEscKeepsRunningFilter(t *testing.T) {
 	}
 }
 
+// TestPasteGoesToFocusedInput guards bracketed paste: it reaches the search
+// input or the popup field being edited, and nothing else.
+func TestPasteGoesToFocusedInput(t *testing.T) {
+	applyPopup := func(a *App) {
+		_, cmd := a.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
+		a.Update(cmd())
+	}
+	tests := []struct {
+		name   string
+		open   func(a *App)
+		commit func(a *App)
+		want   string
+	}{
+		{
+			name:   "table focused",
+			open:   func(*App) {},
+			commit: func(*App) {},
+		},
+		{
+			name:   "search input",
+			open:   func(a *App) { typeKeys(a, "/") },
+			commit: enter,
+			want:   "search=core-rtr1",
+		},
+		{
+			name:   "popup navigation",
+			open:   func(a *App) { typeKeys(a, "f") },
+			commit: applyPopup,
+		},
+		{
+			name:   "popup text field",
+			open:   func(a *App) { typeKeys(a, "f"); enter(a) },
+			commit: func(a *App) { enter(a); applyPopup(a) },
+			want:   "hostname=core-rtr1",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			a, open := newTestApp(t)
+			a.switchTab(TabSrvlog)
+			tt.open(a)
+			a.Update(tea.PasteMsg{Content: "core-rtr1"})
+			tt.commit(a)
+			if got := open.Last(srvlogPath).Params.Encode(); got != tt.want {
+				t.Errorf("stream params = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 // TestDrainToastsAndParseErrors guards the drain loop: alerting events raise
 // toasts, benign ones don't, and undecodable payloads are counted.
 func TestDrainToastsAndParseErrors(t *testing.T) {
