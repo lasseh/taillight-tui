@@ -292,7 +292,15 @@ func sessionMiddleware(srvURL, key string, fpsRate int, tlsSkip bool, logger *sl
 				output = pty.Slave
 			}
 
+			ctx, cancel := context.WithCancel(s.Context())
+			defer cancel()
+
 			program := tea.NewProgram(app,
+				// Stop the program when the session dies (abrupt disconnect,
+				// server shutdown) so Run returns and the deferred Cleanup
+				// runs. program.Quit is a no-op until Run has started, so it
+				// would miss a session that dies during setup.
+				tea.WithContext(ctx),
 				tea.WithInput(input),
 				tea.WithOutput(output),
 				tea.WithEnvironment(envs),
@@ -309,16 +317,10 @@ func sessionMiddleware(srvURL, key string, fpsRate int, tlsSkip bool, logger *sl
 			)
 
 			// Forward window resize events to the program.
-			ctx, cancel := context.WithCancel(s.Context())
-			defer cancel()
 			go func() {
 				for {
 					select {
 					case <-ctx.Done():
-						// Session context cancelled (abrupt disconnect,
-						// server shutdown) — tell the program to quit so
-						// Run returns and the deferred Cleanup runs.
-						program.Quit()
 						return
 					case w := <-windowChanges:
 						program.Send(tea.WindowSizeMsg{Width: w.Width, Height: w.Height})
@@ -326,7 +328,9 @@ func sessionMiddleware(srvURL, key string, fpsRate int, tlsSkip bool, logger *sl
 				}
 			}()
 
-			if _, err := program.Run(); err != nil {
+			// A dead session makes Run return a context error: a normal
+			// disconnect, not a failure.
+			if _, err := program.Run(); err != nil && ctx.Err() == nil {
 				logger.Error("program exit error",
 					"err", err,
 					"user", s.User(),
